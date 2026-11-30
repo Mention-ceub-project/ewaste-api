@@ -75,6 +75,23 @@ describe('Fluxo de descarte', () => {
       expect(body.itens[0]).toMatchObject({ id: entregaId, status: 'PENDENTE' });
     });
 
+    it('filtra o histórico por nome do material ou do ponto antes de paginar', async () => {
+      for (const busca of ['pIlHaS', 'recicla']) {
+        const { body } = await ctx.http().get('/entregas')
+          .query({ busca, status: 'PENDENTE', pagina: 1, porPagina: 1 })
+          .set(comToken(tokenMaria)).expect(200);
+        expect(body).toMatchObject({ total: 1, pagina: 1, porPagina: 1, itens: [{ id: entregaId }] });
+      }
+      const segunda = await ctx.http().get('/entregas')
+        .query({ busca: 'Pilhas', pagina: 2, porPagina: 1 })
+        .set(comToken(tokenMaria)).expect(200);
+      expect(segunda.body).toMatchObject({ total: 1, pagina: 2, itens: [] });
+
+      const literal = await ctx.http().get('/entregas')
+        .query({ busca: '%' }).set(comToken(tokenMaria)).expect(200);
+      expect(literal.body.total).toBe(0);
+    });
+
     it('o descartador e a ONG do ponto são avisados', async () => {
       expect(await notificacoesDe(tokenMaria)).toContainEqual(expect.objectContaining({ titulo: 'Descarte registrado' }));
       expect(await notificacoesDe(tokenOng)).toContainEqual(expect.objectContaining({

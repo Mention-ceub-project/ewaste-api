@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -12,6 +13,17 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.NODE_ENV === 'development' ? true : origensPermitidas,
     credentials: true,
+  });
+
+  const openApi = new DocumentBuilder()
+    .setTitle('API E-Waste')
+    .setDescription('Autenticação, pontos de coleta, descartes, recebimentos e acompanhamento de impacto.')
+    .setVersion('1.0')
+    .addBearerAuth()
+    .addSecurityRequirements('bearer')
+    .build();
+  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, openApi), {
+    jsonDocumentUrl: '/docs/openapi.json',
   });
 
   const port = process.env.PORT ?? 3000;

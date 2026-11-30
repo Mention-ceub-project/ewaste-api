@@ -41,6 +41,8 @@ model Usuario {
   avatarUrl    String?      @map("avatar_url")
 
   tokenVersion Int          @default(0) @map("token_version")
+  recuperacaoHash String?   @map("recuperacao_hash")
+  recuperacaoExpiraEm DateTime? @map("recuperacao_expira_em") @db.Timestamptz(6)
 
   dataCriacao     DateTime @default(now()) @map("data_criacao") @db.Timestamptz(6)
   dataAtualizacao DateTime @updatedAt @map("data_atualizacao") @db.Timestamptz(6)

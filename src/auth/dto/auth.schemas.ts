@@ -16,3 +16,16 @@ export const loginSchema = z.object({
 
 export type RegistrarDto = z.infer<typeof registrarSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;
+
+export const solicitarRecuperacaoSchema = z.object({
+  email: z.string().trim().email('Email inválido').max(254),
+});
+
+export const redefinirSenhaSchema = solicitarRecuperacaoSchema.extend({
+  codigo: z.string().trim().toLowerCase().regex(/^[a-f0-9]{32}$/, 'Código inválido'),
+  senha: z.string()
+    .min(6, 'A senha deve ter pelo menos 6 caracteres')
+    .refine((senha) => Buffer.byteLength(senha, 'utf8') <= 72, 'A senha deve ter até 72 bytes'),
+});
+
+export type RedefinirSenhaDto = z.infer<typeof redefinirSenhaSchema>;

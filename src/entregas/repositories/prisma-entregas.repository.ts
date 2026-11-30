@@ -56,10 +56,17 @@ export class PrismaEntregasRepository implements EntregasRepository {
   }
 
   async listar(filtros: ListarEntregasFiltros) {
+    const termo: Prisma.StringFilter | undefined = filtros.busca
+      ? { contains: filtros.busca.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' }
+      : undefined;
     const where: Prisma.EntregaWhereInput = {
       usuarioId: filtros.usuarioId,
       status: filtros.status,
       tipoEntrega: filtros.tipoEntrega,
+      OR: termo ? [
+        { pontoColeta: { nome: termo } },
+        { materiais: { some: { material: { nome: termo } } } },
+      ] : undefined,
       pontoColetaId: filtros.pontosColetaIds
         ? { in: filtros.pontosColetaIds }
         : undefined,
@@ -72,7 +79,7 @@ export class PrismaEntregasRepository implements EntregasRepository {
       this.prisma.entrega.findMany({
         where,
         include: incluirRelacoes,
-        orderBy: { dataCriacao: 'desc' },
+        orderBy: [{ dataCriacao: 'desc' }, { id: 'desc' }],
         skip: (filtros.pagina - 1) * filtros.porPagina,
         take: filtros.porPagina,
       }),

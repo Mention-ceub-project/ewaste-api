@@ -92,6 +92,18 @@ Cada teste de integração leva no nome o código do caso de teste correspondent
 Consulte a documentação de [conexões do Neon](https://neon.com/docs/connect/connection-pooling)
 e dos [health checks do Render](https://render.com/docs/health-checks).
 
+## Swagger e recuperação de senha
+
+Com a API rodando, abra [Swagger UI](http://localhost:3000/docs).
+O contrato OpenAPI está em `/docs/openapi.json`. Para testar rotas autenticadas,
+obtenha um token em `POST /auth/login` e use **Authorize** na interface.
+
+Configure `RESEND_API_KEY` e `RECUPERACAO_REMETENTE` no ambiente da API para
+ativar a recuperação de senha. O remetente deve pertencer a um domínio
+verificado no [Resend](https://resend.com/docs/api-reference/emails/send-email).
+A solicitação é aceita para processamento, e o código expira em 15 minutos.
+Depois da redefinição, as sessões antigas exigem novo login.
+
 ## Arquitetura
 
 Cada módulo de `src/` segue as mesmas camadas:

@@ -48,7 +48,10 @@ export class PrismaUsuariosRepository implements UsuariosRepository {
   ): Promise<UsuarioComGamificacao> {
     return this.prisma.usuario.update({
       where: { id },
-      data: dados,
+      data: {
+        ...dados,
+        ...(dados.senhaHash ? { recuperacaoHash: null, recuperacaoExpiraEm: null } : {}),
+      },
       include: { gamificacao: true },
     });
   }

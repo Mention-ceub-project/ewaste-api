@@ -41,16 +41,20 @@ export const criarEntregaSchema = z
     },
   );
 
-export const listarEntregasSchema = z.object({
+const paginarEntregasSchema = z.object({
   status: z.nativeEnum(StatusEntrega).optional(),
   tipoEntrega: z.nativeEnum(TipoEntrega).optional(),
   pagina: z.coerce.number().int().positive().default(1),
   porPagina: z.coerce.number().int().positive().max(100).default(20),
 });
 
+export const listarEntregasSchema = paginarEntregasSchema.extend({
+  busca: z.string().trim().min(1).max(100).optional(),
+});
+
 const dataDaFila = z.string().datetime({ offset: true }).transform((texto) => new Date(texto)).optional();
 
-export const listarFilaEntregasSchema = listarEntregasSchema.extend({
+export const listarFilaEntregasSchema = paginarEntregasSchema.extend({
   pontoColetaId: z.string().uuid().optional(),
   dataInicial: dataDaFila,
   dataFinal: dataDaFila,

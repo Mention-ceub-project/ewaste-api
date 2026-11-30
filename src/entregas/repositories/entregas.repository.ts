@@ -63,6 +63,7 @@ export type ConfirmarEntregaData = {
 
 export type ListarEntregasFiltros = {
   usuarioId?: string;
+  busca?: string;
   pontosColetaIds?: string[];
   status?: StatusEntrega;
   tipoEntrega?: TipoEntrega;
