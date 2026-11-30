@@ -7,7 +7,8 @@ const itemEntregaSchema = z.object({
   pesoKg: z
     .number()
     .positive('O peso deve ser maior que zero')
-    .max(1000, 'Peso acima do limite por item (1000 kg)'),
+    .max(1000, 'Peso acima do limite por item (1000 kg)')
+    .optional(),
 });
 
 export const criarEntregaSchema = z
@@ -52,6 +53,15 @@ export const listarEntregasSchema = paginarEntregasSchema.extend({
   busca: z.string().trim().min(1).max(100).optional(),
 });
 
+export const criarEntregaComFotoSchema = z.string().transform((dados, contexto): unknown => {
+  try {
+    return JSON.parse(dados);
+  } catch {
+    contexto.addIssue({ code: z.ZodIssueCode.custom, message: 'Os dados do descarte são inválidos.' });
+    return z.NEVER;
+  }
+}).pipe(criarEntregaSchema);
+
 const dataDaFila = z.string().datetime({ offset: true }).transform((texto) => new Date(texto)).optional();
 
 export const listarFilaEntregasSchema = paginarEntregasSchema.extend({
@@ -65,6 +75,11 @@ export const listarFilaEntregasSchema = paginarEntregasSchema.extend({
 
 export const confirmarEntregaSchema = z.object({
   observacao: z.string().max(500).optional(),
+  pesagens: z.array(z.object({
+    itemId: z.string().uuid(),
+    pesoKg: z.number().min(0.001).max(1000)
+      .refine((peso) => Number(peso.toFixed(3)) === peso, 'Use até três casas decimais no peso.'),
+  })).optional(),
 });
 
 export const recusarEntregaSchema = z.object({

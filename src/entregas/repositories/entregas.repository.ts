@@ -12,6 +12,7 @@ import { CreditarPontosData } from '../../gamificacao/repositories/gamificacao.r
 
 export type EntregaCompleta = Entrega & {
   materiais: (EntregaMaterial & { material: Material })[];
+  foto?: { entregaId: string } | null;
   pontoColeta: PontoColeta | null;
   endereco: Endereco | null;
   confirmador: { nomeCompleto: string } | null;
@@ -36,13 +37,14 @@ export type CriarEntregaData = {
   enderecoEntregaId?: string | null;
   observacao?: string | null;
   fotoUrl?: string | null;
+  foto?: Buffer;
   dataEntrega?: Date | null;
   // Snapshots calculados no momento do registro
   pontosGerados: number;
   co2Evitado: number;
   aguaEconomizada: number;
   energiaEconomizada: number;
-  itens: ItemEntregaData[];
+  itens: (Omit<ItemEntregaData, 'pesoKg'> & { pesoKg?: number })[];
 };
 
 export type AtualizarStatusData = {
@@ -59,6 +61,13 @@ export type ConfirmarEntregaData = {
   observacaoConfirmacao: string | null;
   credito: CreditarPontosData;
   notificacao: CriarNotificacaoData;
+  pesagem?: {
+    itens: { itemId: string; pesoKg: number }[];
+    pontosGerados: number;
+    co2Evitado: number;
+    aguaEconomizada: number;
+    energiaEconomizada: number;
+  };
 };
 
 export type ListarEntregasFiltros = {
@@ -77,6 +86,7 @@ export type ListarEntregasFiltros = {
 export abstract class EntregasRepository {
   abstract criar(dados: CriarEntregaData): Promise<EntregaCompleta>;
   abstract buscarPorId(id: string): Promise<EntregaCompleta | null>;
+  abstract buscarFoto(id: string): Promise<{ imagem: Buffer } | null>;
   abstract listar(
     filtros: ListarEntregasFiltros,
   ): Promise<{ itens: EntregaCompleta[]; total: number }>;

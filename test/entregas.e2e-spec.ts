@@ -470,4 +470,59 @@ describe('Fluxo de descarte', () => {
         .expect(400);
     });
   });
+
+  it('aceita foto sem peso, restringe o acesso à foto e credita os pontos após a pesagem', async () => {
+    const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQ' +
+      'ERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU' +
+      'FBQUFBQUFBQUFBQUFBT/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAA' +
+      'AgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6' +
+      'Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXG' +
+      'x8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREA' +
+      'AgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5' +
+      'OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPE' +
+      'xcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==', 'base64');
+    const dados = JSON.stringify({
+      tipoEntrega: 'PONTO_COLETA',
+      pontoColetaId: cenario.pontos.reciclaDf,
+      itens: [{ materialId: cenario.materiais.pilhas, quantidade: 1 }],
+    });
+    const { body: entrega } = await ctx.http().post('/entregas/com-foto')
+      .set(comToken(tokenMaria))
+      .field('dados', dados)
+      .attach('foto', jpeg, { filename: 'descarte.jpg', contentType: 'image/jpeg' })
+      .expect(201);
+    expect(entrega).toMatchObject({
+      status: 'PENDENTE',
+      aguardandoPesagem: true,
+      temFoto: true,
+      itens: [{ pesoKg: null }],
+      pontosGerados: 0,
+    });
+
+    for (const token of [tokenMaria, tokenOng]) {
+      const { body: foto } = await ctx.http().get(`/entregas/${entrega.id}/foto`)
+        .set(comToken(token)).expect('Cache-Control', 'private, no-store').expect(200);
+      expect(foto.base64).toBe(jpeg.toString('base64'));
+    }
+    await ctx.http().get(`/entregas/${entrega.id}/foto`).set(comToken(tokenOutraOng)).expect(403);
+
+    const saldoAnterior = await pontuacaoDaMaria();
+    const confirmar = () => ctx.http().patch(`/entregas/${entrega.id}/confirmar`).set(comToken(tokenOng));
+    await confirmar().expect(400);
+    const pesagem = { pesagens: [{ itemId: entrega.itens[0].id, pesoKg: 1.25 }] };
+    const { body: confirmada } = await confirmar().send(pesagem).expect(200);
+    expect(confirmada).toMatchObject({
+      status: 'COLETADO',
+      aguardandoPesagem: false,
+      itens: [{ pesoKg: 1.25 }],
+      pesoTotalKg: 1.25,
+      pontosGerados: 480,
+      impacto: { co2Evitado: 1.375 },
+    });
+    await confirmar().send(pesagem).expect(400);
+    expect(await pontuacaoDaMaria()).toMatchObject({
+      pontosTotais: saldoAnterior.pontosTotais + 480,
+      totalEntregas: saldoAnterior.totalEntregas + 1,
+    });
+  });
 });
