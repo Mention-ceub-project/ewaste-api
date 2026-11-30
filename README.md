@@ -72,16 +72,19 @@ Cada teste de integração leva no nome o código do caso de teste correspondent
 1. Configure `DATABASE_URL` com a conexão **pooled** do Neon (host com
    `-pooler`, incluindo `pgbouncer=true` na configuração existente). Adicione
    `DIRECT_URL` com a conexão **direta** do mesmo banco e branch para o
-   Prisma Migrate. Salve as variáveis no painel do Render antes do deploy.
+   Prisma Migrate. Se essa variável estiver ausente no Render, o serviço
+   deriva a conexão direta do Neon a partir de `DATABASE_URL`.
 2. Configure `JWT_SECRET` e `NODE_ENV=production`. Se houver um cliente
    web consumindo a API, defina `CORS_ORIGINS` com as origens completas
    separadas por vírgula, incluindo protocolo e porta quando necessário, sem
    barra final. Em produção, a lista vazia bloqueia o acesso de origens web.
    Clientes nativos continuam usando a API normalmente.
 3. Use Node.js 24 no Render. Defina `npm ci --include=dev && npm run prisma:generate && npm run build`
-   como **Build Command** e `npx prisma migrate deploy && npm run start:prod`
-   como **Start Command**. Execute o seed do primeiro admin em um ambiente
-   autorizado após as migrações, se ainda não houver uma conta de administração.
+   como **Build Command** e `npm run start:prod` como **Start Command**. O
+   serviço aplica as migrações pendentes no Render antes de abrir a porta.
+   Para uma prévia de PR com banco próprio, aplique as migrações desse banco
+   antes de iniciar. Execute o seed do primeiro admin após as migrações, se
+   ainda não houver uma conta de administração.
 4. Após o deploy, valide [`GET /health`](https://ewaste-api.onrender.com/health).
    A rota é pública, verifica a conexão com o PostgreSQL e devolve
    `200 {"status":"ok"}` ou `503 {"status":"unavailable"}`. Use `/health`
