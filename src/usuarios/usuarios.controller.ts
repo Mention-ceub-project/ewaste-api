@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { PapelUsuario } from '@prisma/client';
+import { ApiBody, ApiOperation } from '@nestjs/swagger';
 import { UsuariosService } from './usuarios.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -39,6 +40,17 @@ export class UsuariosController {
   }
 
   @Patch('me')
+  @ApiOperation({ summary: 'Editar dados da conta autenticada' })
+  @ApiBody({ schema: {
+    type: 'object',
+    properties: {
+      nomeCompleto: { type: 'string', minLength: 2 },
+      telefone: { type: 'string', nullable: true, minLength: 8, maxLength: 20 },
+      avatarUrl: { type: 'string', format: 'uri', nullable: true },
+      senhaAtual: { type: 'string', format: 'password' },
+      novaSenha: { type: 'string', format: 'password', minLength: 6, description: 'Exige a senha atual' },
+    },
+  } })
   atualizarPerfil(
     @CurrentUser() usuario: UsuarioAutenticado,
     @Body(new ZodValidationPipe(atualizarPerfilSchema)) dto: AtualizarPerfilDto,
@@ -55,13 +67,18 @@ export class UsuariosController {
   }
 
   @Get(':id')
-  @Roles(PapelUsuario.MEMBRO_ONG, PapelUsuario.ADMIN)
+  @Roles(PapelUsuario.ADMIN)
   buscarPorId(@Param('id', ParseUUIDPipe) id: string) {
     return this.usuariosService.buscarPorId(id);
   }
 
   // Promove/rebaixa um usuario (ex.: transformar em MEMBRO_ONG ou ADMIN)
   @Patch(':id/papel')
+  @ApiBody({ schema: {
+    type: 'object',
+    required: ['papel'],
+    properties: { papel: { type: 'string', enum: Object.values(PapelUsuario) } },
+  } })
   @Roles(PapelUsuario.ADMIN)
   alterarPapel(
     @Param('id', ParseUUIDPipe) id: string,

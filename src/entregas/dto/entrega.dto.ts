@@ -3,11 +3,12 @@ import { arredondar, paraNumero } from '../../common/utils/decimal.util';
 import { EntregaCompleta } from '../repositories/entregas.repository';
 
 export type ItemEntregaDto = {
+  id: string;
   materialId: string;
   nome: string;
   icone: string | null;
   quantidade: number;
-  pesoKg: number;
+  pesoKg: number | null;
 };
 
 export type EntregaDto = {
@@ -15,7 +16,10 @@ export type EntregaDto = {
   tipoEntrega: TipoEntrega;
   status: StatusEntrega;
   observacao: string | null;
+  motivoRecusa: string | null;
   fotoUrl: string | null;
+  temFoto: boolean;
+  aguardandoPesagem: boolean;
   pesoTotalKg: number;
   pontosGerados: number;
   impacto: {
@@ -46,17 +50,20 @@ export type EntregaDto = {
   } | null;
   confirmadoPor: string | null;
   confirmadoEm: Date | null;
+  confirmadoPorNome?: string | null;
+  observacaoConfirmacao?: string | null;
   dataEntrega: Date | null;
   dataCriacao: Date;
 };
 
 export function paraEntregaDto(entrega: EntregaCompleta): EntregaDto {
   const itens = entrega.materiais.map((item) => ({
+    id: item.id,
     materialId: item.materialId,
     nome: item.material.nome,
     icone: item.material.icone,
     quantidade: item.quantidade,
-    pesoKg: paraNumero(item.pesoKg),
+    pesoKg: item.pesoKg === null ? null : paraNumero(item.pesoKg),
   }));
 
   return {
@@ -64,9 +71,12 @@ export function paraEntregaDto(entrega: EntregaCompleta): EntregaDto {
     tipoEntrega: entrega.tipoEntrega,
     status: entrega.status,
     observacao: entrega.observacao,
+    motivoRecusa: entrega.motivoRecusa,
     fotoUrl: entrega.fotoUrl,
+    temFoto: Boolean(entrega.foto),
+    aguardandoPesagem: itens.some((item) => item.pesoKg === null),
     pesoTotalKg: arredondar(
-      itens.reduce((soma, item) => soma + item.pesoKg, 0),
+      itens.reduce((soma, item) => soma + (item.pesoKg ?? 0), 0),
     ),
     pontosGerados: entrega.pontosGerados,
     impacto: {
@@ -98,5 +108,13 @@ export function paraEntregaDto(entrega: EntregaCompleta): EntregaDto {
     confirmadoEm: entrega.confirmadoEm,
     dataEntrega: entrega.dataEntrega,
     dataCriacao: entrega.dataCriacao,
+  };
+}
+
+export function paraRecebimentoDto(entrega: EntregaCompleta): EntregaDto {
+  return {
+    ...paraEntregaDto(entrega),
+    confirmadoPorNome: entrega.confirmador?.nomeCompleto ?? null,
+    observacaoConfirmacao: entrega.observacaoConfirmacao,
   };
 }

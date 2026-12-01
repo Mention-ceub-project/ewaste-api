@@ -7,6 +7,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiQuery } from '@nestjs/swagger';
 import { NotificacoesService } from './notificacoes.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import {
@@ -25,6 +26,9 @@ export class NotificacoesController {
   constructor(private readonly notificacoesService: NotificacoesService) {}
 
   @Get()
+  @ApiQuery({ name: 'pagina', required: false, type: Number })
+  @ApiQuery({ name: 'porPagina', required: false, type: Number })
+  @ApiQuery({ name: 'lida', required: false, type: Boolean })
   listarMinhas(
     @CurrentUser() usuario: UsuarioAutenticado,
     @Query(new ZodValidationPipe(listarNotificacoesSchema))

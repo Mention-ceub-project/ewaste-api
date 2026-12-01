@@ -30,7 +30,7 @@ export class PrismaNotificacoesRepository implements NotificacoesRepository {
     const [itens, total, naoLidas] = await this.prisma.$transaction([
       this.prisma.notificacao.findMany({
         where,
-        orderBy: { dataCriacao: 'desc' },
+        orderBy: [{ dataCriacao: 'desc' }, { id: 'desc' }],
         skip: (filtros.pagina - 1) * filtros.porPagina,
         take: filtros.porPagina,
       }),

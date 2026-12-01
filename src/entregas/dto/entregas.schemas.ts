@@ -7,7 +7,8 @@ const itemEntregaSchema = z.object({
   pesoKg: z
     .number()
     .positive('O peso deve ser maior que zero')
-    .max(1000, 'Peso acima do limite por item (1000 kg)'),
+    .max(1000, 'Peso acima do limite por item (1000 kg)')
+    .optional(),
 });
 
 export const criarEntregaSchema = z
@@ -41,17 +42,52 @@ export const criarEntregaSchema = z
     },
   );
 
-export const listarEntregasSchema = z.object({
+const paginarEntregasSchema = z.object({
   status: z.nativeEnum(StatusEntrega).optional(),
   tipoEntrega: z.nativeEnum(TipoEntrega).optional(),
   pagina: z.coerce.number().int().positive().default(1),
   porPagina: z.coerce.number().int().positive().max(100).default(20),
 });
 
+export const listarEntregasSchema = paginarEntregasSchema.extend({
+  busca: z.string().trim().min(1).max(100).optional(),
+});
+
+export const criarEntregaComFotoSchema = z.string().transform((dados, contexto): unknown => {
+  try {
+    return JSON.parse(dados);
+  } catch {
+    contexto.addIssue({ code: z.ZodIssueCode.custom, message: 'Os dados do descarte são inválidos.' });
+    return z.NEVER;
+  }
+}).pipe(criarEntregaSchema);
+
+const dataDaFila = z.string().datetime({ offset: true }).transform((texto) => new Date(texto)).optional();
+
+export const listarFilaEntregasSchema = paginarEntregasSchema.extend({
+  pontoColetaId: z.string().uuid().optional(),
+  dataInicial: dataDaFila,
+  dataFinal: dataDaFila,
+}).refine(
+  ({ dataInicial, dataFinal }) => !dataInicial || !dataFinal || dataInicial <= dataFinal,
+  { message: 'A data inicial deve ser igual ou anterior à data final', path: ['dataInicial'] },
+);
+
 export const confirmarEntregaSchema = z.object({
   observacao: z.string().max(500).optional(),
+  pesagens: z.array(z.object({
+    itemId: z.string().uuid(),
+    pesoKg: z.number().min(0.001).max(1000)
+      .refine((peso) => Number(peso.toFixed(3)) === peso, 'Use até três casas decimais no peso.'),
+  })).optional(),
+});
+
+export const recusarEntregaSchema = z.object({
+  motivo: z.string().trim().min(1, 'Informe o motivo da recusa').max(500),
 });
 
 export type CriarEntregaDto = z.infer<typeof criarEntregaSchema>;
 export type ListarEntregasDto = z.infer<typeof listarEntregasSchema>;
+export type ListarFilaEntregasDto = z.infer<typeof listarFilaEntregasSchema>;
 export type ConfirmarEntregaDto = z.infer<typeof confirmarEntregaSchema>;
+export type RecusarEntregaDto = z.infer<typeof recusarEntregaSchema>;

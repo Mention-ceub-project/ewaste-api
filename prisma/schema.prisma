@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum PapelUsuario {
@@ -40,6 +41,8 @@ model Usuario {
   avatarUrl    String?      @map("avatar_url")
 
   tokenVersion Int          @default(0) @map("token_version")
+  recuperacaoHash String?   @map("recuperacao_hash")
+  recuperacaoExpiraEm DateTime? @map("recuperacao_expira_em") @db.Timestamptz(6)
 
   dataCriacao     DateTime @default(now()) @map("data_criacao") @db.Timestamptz(6)
   dataAtualizacao DateTime @updatedAt @map("data_atualizacao") @db.Timestamptz(6)
@@ -177,8 +180,9 @@ model Entrega {
   tipoEntrega TipoEntrega   @map("tipo_entrega")
   status      StatusEntrega @default(PENDENTE)
 
-  observacao String?
-  fotoUrl    String? @map("foto_url")
+  observacao   String?
+  fotoUrl      String? @map("foto_url")
+  motivoRecusa String? @map("motivo_recusa")
 
   pontosGerados      Int     @default(0) @map("pontos_gerados")
   co2Evitado         Decimal @default(0) @map("co2_evitado") @db.Decimal(12, 3)
@@ -187,6 +191,7 @@ model Entrega {
 
   confirmadoPor String?   @map("confirmado_por") @db.Uuid
   confirmadoEm  DateTime? @map("confirmado_em") @db.Timestamptz(6)
+  observacaoConfirmacao String? @map("observacao_confirmacao")
 
   dataEntrega DateTime? @map("data_entrega") @db.Timestamptz(6)
   dataCriacao DateTime  @default(now()) @map("data_criacao") @db.Timestamptz(6)
@@ -197,7 +202,9 @@ model Entrega {
   endereco    Endereco?    @relation(fields: [enderecoEntregaId], references: [id])
 
   materiais       EntregaMaterial[]
+  foto            FotoEntrega?
   historicoPontos HistoricoPontos[]
+  notificacoes     Notificacao[]
 
   @@index([usuarioId])
   @@index([pontoColetaId])
@@ -211,7 +218,7 @@ model EntregaMaterial {
   entregaId  String  @map("entrega_id") @db.Uuid
   materialId String  @map("material_id") @db.Uuid
   quantidade Int     @default(1)
-  pesoKg     Decimal @map("peso_kg") @db.Decimal(10, 3)
+  pesoKg     Decimal? @map("peso_kg") @db.Decimal(10, 3)
 
   entrega  Entrega  @relation(fields: [entregaId], references: [id], onDelete: Cascade)
   material Material @relation(fields: [materialId], references: [id])
@@ -219,6 +226,14 @@ model EntregaMaterial {
   @@index([entregaId])
   @@index([materialId])
   @@map("entrega_materiais")
+}
+
+model FotoEntrega {
+  entregaId String  @id @map("entrega_id") @db.Uuid
+  imagem    Bytes
+  entrega   Entrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+
+  @@map("fotos_entrega")
 }
 
 model HistoricoPontos {
@@ -242,6 +257,7 @@ model HistoricoPontos {
 model Notificacao {
   id        String  @id @default(uuid()) @db.Uuid
   usuarioId String  @map("usuario_id") @db.Uuid
+  entregaId String? @map("entrega_id") @db.Uuid
   titulo    String
   mensagem  String
   lida      Boolean @default(false)
@@ -249,7 +265,9 @@ model Notificacao {
   dataCriacao DateTime @default(now()) @map("data_criacao") @db.Timestamptz(6)
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  entrega Entrega? @relation(fields: [entregaId], references: [id], onDelete: SetNull)
 
   @@index([usuarioId, lida])
+  @@index([entregaId])
   @@map("notificacoes")
 }
