@@ -202,6 +202,7 @@ model Entrega {
   endereco    Endereco?    @relation(fields: [enderecoEntregaId], references: [id])
 
   materiais       EntregaMaterial[]
+  foto            FotoEntrega?
   historicoPontos HistoricoPontos[]
   notificacoes     Notificacao[]
 
@@ -217,7 +218,7 @@ model EntregaMaterial {
   entregaId  String  @map("entrega_id") @db.Uuid
   materialId String  @map("material_id") @db.Uuid
   quantidade Int     @default(1)
-  pesoKg     Decimal @map("peso_kg") @db.Decimal(10, 3)
+  pesoKg     Decimal? @map("peso_kg") @db.Decimal(10, 3)
 
   entrega  Entrega  @relation(fields: [entregaId], references: [id], onDelete: Cascade)
   material Material @relation(fields: [materialId], references: [id])
@@ -225,6 +226,14 @@ model EntregaMaterial {
   @@index([entregaId])
   @@index([materialId])
   @@map("entrega_materiais")
+}
+
+model FotoEntrega {
+  entregaId String  @id @map("entrega_id") @db.Uuid
+  imagem    Bytes
+  entrega   Entrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+
+  @@map("fotos_entrega")
 }
 
 model HistoricoPontos {

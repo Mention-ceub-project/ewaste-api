@@ -1,15 +1,20 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Header,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBody, ApiConsumes, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { PapelUsuario, StatusEntrega, TipoEntrega } from '@prisma/client';
 import { EntregasService } from './entregas.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -24,6 +29,7 @@ import {
   confirmarEntregaSchema,
   ConfirmarEntregaDto,
   criarEntregaSchema,
+  criarEntregaComFotoSchema,
   CriarEntregaDto,
   listarEntregasSchema,
   ListarEntregasDto,
@@ -54,7 +60,7 @@ export class EntregasController {
         minItems: 1,
         items: {
           type: 'object',
-          required: ['materialId', 'quantidade', 'pesoKg'],
+          required: ['materialId', 'quantidade'],
           properties: {
             materialId: { type: 'string', format: 'uuid' },
             quantidade: { type: 'integer', minimum: 1 },
@@ -69,6 +75,29 @@ export class EntregasController {
     @Body(new ZodValidationPipe(criarEntregaSchema)) dto: CriarEntregaDto,
   ) {
     return this.entregasService.criar(usuario, dto);
+  }
+
+  @Post('com-foto')
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: {
+    type: 'object', required: ['dados', 'foto'],
+    properties: {
+      dados: { type: 'string', description: 'JSON com os dados do descarte' },
+      foto: { type: 'string', format: 'binary', description: 'JPEG de até 2 MiB' },
+    },
+  } })
+  @UseInterceptors(FileInterceptor('foto', { limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 1 } }))
+  criarComFoto(
+    @CurrentUser() usuario: UsuarioAutenticado,
+    @Body('dados', new ZodValidationPipe(criarEntregaComFotoSchema)) dto: CriarEntregaDto,
+    @UploadedFile() foto?: { buffer: Buffer },
+  ) {
+    const imagem = foto?.buffer;
+    if (!imagem || imagem.length < 5 || !imagem.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])) ||
+        !imagem.subarray(-2).equals(Buffer.from([0xff, 0xd9]))) {
+      throw new BadRequestException('Envie uma foto JPEG válida.');
+    }
+    return this.entregasService.criar(usuario, dto, imagem);
   }
 
   // Historico de descartes do usuario logado
@@ -112,9 +141,23 @@ export class EntregasController {
     return this.entregasService.buscarPorId(id, usuario);
   }
 
+  @Get(':id/foto')
+  @Header('Cache-Control', 'private, no-store')
+  buscarFoto(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() usuario: UsuarioAutenticado,
+  ) {
+    return this.entregasService.buscarFoto(id, usuario);
+  }
+
   @Patch(':id/confirmar')
   @ApiOperation({ summary: 'Confirmar recebimento e creditar os pontos do descartador' })
-  @ApiBody({ schema: { type: 'object', properties: { observacao: { type: 'string', maxLength: 500 } } } })
+  @ApiBody({ schema: { type: 'object', properties: {
+    observacao: { type: 'string', maxLength: 500 },
+    pesagens: { type: 'array', items: { type: 'object', required: ['itemId', 'pesoKg'], properties: {
+      itemId: { type: 'string', format: 'uuid' }, pesoKg: { type: 'number', minimum: 0.001, maximum: 1000 },
+    } } },
+  } } })
   @Roles(PapelUsuario.MEMBRO_ONG, PapelUsuario.ADMIN)
   confirmar(
     @Param('id', ParseUUIDPipe) id: string,
@@ -122,7 +165,7 @@ export class EntregasController {
     @Body(new ZodValidationPipe(confirmarEntregaSchema))
     dto: ConfirmarEntregaDto,
   ) {
-    return this.entregasService.confirmar(id, usuario, dto.observacao);
+    return this.entregasService.confirmar(id, usuario, dto.observacao, dto.pesagens);
   }
 
   @Patch(':id/cancelar')

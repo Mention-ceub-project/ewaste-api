@@ -10,6 +10,7 @@ import { MateriaisRepository } from '../materiais/repositories/materiais.reposit
 import { PontosColetaService } from '../pontos-coleta/pontos-coleta.service';
 import { PontosColetaRepository } from '../pontos-coleta/repositories/pontos-coleta.repository';
 import { EnderecosService } from '../enderecos/enderecos.service';
+import { paraNumero } from '../common/utils/decimal.util';
 import { NotificacoesService } from '../notificacoes/notificacoes.service';
 import {
   EntregaCompleta,
@@ -18,7 +19,7 @@ import {
 } from './repositories/entregas.repository';
 import { CalculoDescarteService } from './services/calculo-descarte.service';
 import { EntregaDto, paraEntregaDto, paraRecebimentoDto } from './dto/entrega.dto';
-import { CriarEntregaDto, ListarEntregasDto, ListarFilaEntregasDto } from './dto/entregas.schemas';
+import { ConfirmarEntregaDto, CriarEntregaDto, ListarEntregasDto, ListarFilaEntregasDto } from './dto/entregas.schemas';
 
 @Injectable()
 export class EntregasService {
@@ -37,6 +38,7 @@ export class EntregasService {
   async criar(
     usuario: UsuarioAutenticado,
     dto: CriarEntregaDto,
+    foto?: Buffer,
   ): Promise<EntregaDto> {
     const materiaisIds = dto.itens.map((item) => item.materialId);
     const materiais = await this.materiais.buscarPorIds([
@@ -66,7 +68,10 @@ export class EntregasService {
       );
     }
 
-    const calculado = this.calculo.calcular(dto.itens, materiais);
+    const pesados = dto.itens.flatMap(({ materialId, quantidade, pesoKg }) =>
+      pesoKg === undefined ? [] : [{ materialId, quantidade, pesoKg }],
+    );
+    const calculado = this.calculo.calcular(pesados, materiais);
 
     const entrega = await this.entregas.criar({
       usuarioId: usuario.id,
@@ -81,6 +86,7 @@ export class EntregasService {
           : null,
       observacao: dto.observacao ?? null,
       fotoUrl: dto.fotoUrl ?? null,
+      ...(foto ? { foto } : {}),
       dataEntrega: dto.dataEntrega ?? null,
       pontosGerados: calculado.pontosGerados,
       co2Evitado: calculado.co2Evitado,
@@ -162,23 +168,51 @@ export class EntregasService {
       : paraEntregaDto(entrega);
   }
 
+  async buscarFoto(id: string, usuario: UsuarioAutenticado) {
+    const entrega = await this.buscarOuFalhar(id);
+    await this.garantirVisualizacao(entrega, usuario);
+    const foto = await this.entregas.buscarFoto(id);
+    if (!foto) throw new NotFoundException('Esta entrega não tem foto.');
+    return { base64: foto.imagem.toString('base64') };
+  }
+
   // Confirmar recebimento: muda o status, credita os pontos e avisa o usuario
   async confirmar(
     id: string,
     usuario: UsuarioAutenticado,
     observacao?: string,
+    pesagens: ConfirmarEntregaDto['pesagens'] = [],
   ): Promise<EntregaDto> {
     const entrega = await this.buscarOuFalhar(id);
     this.garantirGestao(entrega, usuario, 'confirmar');
     const nota = observacao?.trim() || null;
+    const pendentes = entrega.materiais.filter((item) => item.pesoKg === null);
+    const porItem = new Map(pesagens.map(({ itemId, pesoKg }) => [itemId, pesoKg]));
+    if (pesagens.length !== pendentes.length || porItem.size !== pendentes.length ||
+        pendentes.some((item) => !porItem.has(item.id))) {
+      throw new BadRequestException('Informe o peso de cada material que ainda aguarda pesagem.');
+    }
+    const pesagem = pesagens.length ? {
+      itens: pesagens,
+      ...this.calculo.calcular(
+        entrega.materiais.map((item) => ({
+          materialId: item.materialId,
+          quantidade: item.quantidade,
+          pesoKg: porItem.get(item.id) ?? paraNumero(item.pesoKg),
+        })),
+        entrega.materiais.map((item) => item.material),
+      ),
+    } : undefined;
+    const pontosGerados = pesagem?.pontosGerados ?? entrega.pontosGerados;
 
     const confirmada = await this.entregas.confirmarPendente(id, {
       confirmadoPor: usuario.id,
       confirmadoEm: new Date(),
       observacaoConfirmacao: nota,
+      ...(pesagem ? { pesagem } : {}),
       credito: {
         usuarioId: entrega.usuarioId,
-        pontos: entrega.pontosGerados,
+        pontos: pontosGerados,
         descricao: 'Descarte confirmado',
         entregaId: entrega.id,
         contarEntrega: true,
@@ -187,7 +221,7 @@ export class EntregasService {
         usuarioId: entrega.usuarioId,
         entregaId: entrega.id,
         titulo: 'Descarte confirmado',
-        mensagem: `Sua entrega foi confirmada e você ganhou ${entrega.pontosGerados} pontos.${nota ? ` Observação: ${nota}` : ''}`,
+        mensagem: `Sua entrega foi confirmada e você ganhou ${pontosGerados} pontos.${nota ? ` Observação: ${nota}` : ''}`,
       },
     });
     if (!confirmada) {
@@ -268,7 +302,9 @@ export class EntregasService {
         usuarioId: entrega.usuarioId,
         entregaId: entrega.id,
         titulo: 'Descarte registrado',
-        mensagem: `Seu descarte de ${pesoTotalKg} kg foi registrado e vale ${entrega.pontosGerados} pontos após a confirmação da coleta.`,
+        mensagem: entrega.materiais.some((item) => item.pesoKg === null)
+          ? 'Seu descarte foi registrado. A ONG vai pesar os materiais e confirmar os pontos no recebimento.'
+          : `Seu descarte de ${pesoTotalKg} kg foi registrado e vale ${entrega.pontosGerados} pontos após a confirmação da coleta.`,
       },
     ];
 
